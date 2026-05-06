@@ -1,0 +1,420 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                  Int                  @id @default(autoincrement())
+  name                String
+  email               String               @unique
+  phone               String?
+  password            String
+  services            String[]             @default([])
+  createdAt           DateTime             @default(now()) @map("created_at")
+  role                String               @default("user")
+  lastLogin           DateTime?            @map("last_login")
+  pendingServices     String[]             @default([])
+  addresses           Address[]
+  authTokenVersion    AuthTokenVersion?
+  cart                Cart?
+  eInvitations        EInvitation[]
+  loyaltyBusiness     LoyaltyBusiness?
+  loyaltyCards        LoyaltyCard[]
+  nfcCards            NfcCard[]
+  orders              Order[]
+  passwordResetTokens PasswordResetToken[]
+  securityAuditLogs   SecurityAuditLog[]
+  serviceRequests     ServiceRequest[]
+  wishlists           WishlistItem[]
+
+  @@map("users")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid()) @db.VarChar(255)
+  userId    Int?      @map("user_id")
+  tokenHash String    @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at") @db.Timestamp(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamp(6)
+  createdAt DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("password_reset_tokens")
+}
+
+model AuthTokenVersion {
+  userId       Int       @id @map("user_id")
+  tokenVersion Int       @default(0) @map("token_version")
+  updatedAt    DateTime? @default(now()) @map("updated_at") @db.Timestamp(6)
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("auth_token_versions")
+}
+
+model SecurityAuditLog {
+  id         String    @id @default(cuid()) @db.VarChar(255)
+  userId     Int?      @map("user_id")
+  identifier String?   @db.VarChar(255)
+  eventType  String    @map("event_type") @db.VarChar(100)
+  ipAddress  String?   @map("ip_address") @db.VarChar(100)
+  userAgent  String?   @map("user_agent")
+  metadata   Json?
+  createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  user       User?     @relation(fields: [userId], references: [id], onUpdate: NoAction)
+
+  @@index([userId])
+  @@index([eventType])
+  @@map("security_audit_logs")
+}
+
+model Product {
+  id            String         @id @default(cuid())
+  slug          String         @unique
+  name          String
+  description   String?
+  priceCents    Int            @map("price_cents")
+  currency      String         @default("usd")
+  imageUrl      String?        @map("image_url")
+  status        ProductStatus  @default(active)
+  metadata      Json?
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+  oldPriceCents Int?           @map("old_price_cents")
+  features      String[]       @default([])
+  cartItems     CartItem[]
+  inventory     Inventory?
+  orderItems    OrderItem[]
+  wishlistItems WishlistItem[]
+
+  @@map("products")
+}
+
+model Inventory {
+  id        String   @id @default(cuid())
+  productId String   @unique @map("product_id")
+  stock     Int      @default(0)
+  reserved  Int      @default(0)
+  sku       String?  @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("inventories")
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    Int        @unique @map("user_id")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  items     CartItem[]
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String   @map("cart_id")
+  productId String   @map("product_id")
+  quantity  Int      @default(1)
+  unitPrice Int      @map("unit_price")
+  currency  String   @default("usd")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+model Address {
+  id          String   @id @default(cuid())
+  userId      Int      @map("user_id")
+  line1       String
+  line2       String?
+  city        String
+  region      String?
+  postalCode  String   @map("postal_code")
+  country     String
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  billingFor  Order[]  @relation("billing_address")
+  shippingFor Order[]  @relation("shipping_address")
+
+  @@map("addresses")
+}
+
+model Order {
+  id                String      @id @default(cuid())
+  userId            Int         @map("user_id")
+  status            OrderStatus @default(pending)
+  subtotalCents     Int         @map("subtotal_cents")
+  discountCents     Int         @default(0) @map("discount_cents")
+  shippingCents     Int         @default(0) @map("shipping_cents")
+  taxCents          Int         @default(0) @map("tax_cents")
+  totalCents        Int         @map("total_cents")
+  currency          String      @default("usd")
+  stripeSessionId   String?     @unique @map("stripe_session_id")
+  shippingAddressId String?     @map("shipping_address_id")
+  billingAddressId  String?     @map("billing_address_id")
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+  items             OrderItem[]
+  billingAddress    Address?    @relation("billing_address", fields: [billingAddressId], references: [id])
+  shippingAddress   Address?    @relation("shipping_address", fields: [shippingAddressId], references: [id])
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments          Payment[]
+  refunds           Refund[]
+  shipments         Shipment[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String   @id @default(cuid())
+  orderId    String   @map("order_id")
+  productId  String   @map("product_id")
+  quantity   Int      @default(1)
+  unitPrice  Int      @map("unit_price")
+  totalPrice Int      @map("total_price")
+  createdAt  DateTime @default(now()) @map("created_at")
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id])
+
+  @@map("order_items")
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId     String        @map("order_id")
+  provider    String
+  providerRef String?       @unique @map("provider_ref")
+  status      PaymentStatus @default(pending)
+  amountCents Int           @map("amount_cents")
+  currency    String        @default("usd")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  orderId     String   @map("order_id")
+  amountCents Int      @map("amount_cents")
+  reason      String?
+  providerRef String?  @unique @map("provider_ref")
+  createdAt   DateTime @default(now()) @map("created_at")
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("refunds")
+}
+
+model Shipment {
+  id             String         @id @default(cuid())
+  orderId        String         @map("order_id")
+  trackingNumber String?        @map("tracking_number")
+  provider       String?
+  status         ShipmentStatus @default(pending)
+  shippedAt      DateTime?      @map("shipped_at")
+  deliveredAt    DateTime?      @map("delivered_at")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  order          Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("shipments")
+}
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    Int      @map("user_id")
+  productId String   @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("wishlist_items")
+}
+
+model ServiceRequest {
+  id          String    @id @default(cuid())
+  userId      Int       @map("user_id")
+  serviceId   String    @map("service_id")
+  status      String    @default("pending")
+  activatedBy Int?      @map("activated_by")
+  activatedAt DateTime? @map("activated_at") @db.Timestamp(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamp(6)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("service_requests")
+}
+
+model NfcCard {
+  id         Int      @id @default(autoincrement())
+  userId     Int      @map("user_id")
+  fullName   String?  @map("full_name")
+  title      String?
+  company    String?
+  email      String?
+  phone      String?
+  website    String?
+  linkedin   String?
+  twitter    String?
+  facebook   String?
+  instagram  String?
+  address    String?
+  logoUrl    String?  @map("logo_url")
+  themeColor String   @default("#000000") @map("theme_color")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @map("updated_at")
+  publicSlug String   @unique(map: "nfc_cards_public_slug_unique_idx") @map("public_slug") @db.VarChar(255)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("nfc_cards")
+}
+
+model LoyaltyCard {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  businessName      String?  @map("business_name")
+  businessType      String?  @map("business_type")
+  logoUrl           String?  @map("logo_url")
+  primaryColor      String   @default("#000000") @map("primary_color")
+  secondaryColor    String   @default("#ffffff") @map("secondary_color")
+  pointsName        String   @default("points") @map("points_name")
+  rewardTitle       String?  @map("reward_title")
+  rewardDescription String?  @map("reward_description")
+  rewardPoints      Int      @default(100) @map("reward_points")
+  terms             String?
+  website           String?
+  contactEmail      String?  @map("contact_email")
+  contactPhone      String?  @map("contact_phone")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @default(now()) @map("updated_at")
+  stampCount        Int      @default(10) @map("stamp_count")
+  stampShape        String   @default("circle") @map("stamp_shape")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("loyalty_cards")
+}
+
+model EInvitation {
+  id              Int       @id @default(autoincrement())
+  userId          Int       @map("user_id")
+  eventName       String?   @map("event_name")
+  eventType       String?   @map("event_type")
+  hostName        String?   @map("host_name")
+  venueName       String?   @map("venue_name")
+  venueAddress    String?   @map("venue_address")
+  eventDate       DateTime? @map("event_date") @db.Date
+  eventTime       DateTime? @map("event_time") @db.Time(6)
+  dressCode       String?   @map("dress_code")
+  themeColor      String    @default("#000000") @map("theme_color")
+  backgroundImage String?   @map("background_image")
+  message         String?
+  rsvpEmail       String?   @map("rsvp_email")
+  rsvpPhone       String?   @map("rsvp_phone")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @default(now()) @map("updated_at")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("einvitations")
+}
+
+model LoyaltyBusiness {
+  id                      String                  @id @db.Uuid
+  ownerId                 Int                     @unique @map("owner_id")
+  name                    String
+  slug                    String                  @unique
+  logoUrl                 String?                 @map("logo_url")
+  primaryColor            String                  @default("#000000") @map("primary_color")
+  secondaryColor          String                  @default("#ffffff") @map("secondary_color")
+  pointsName              String                  @default("points") @map("points_name")
+  rewardTitle             String?                 @map("reward_title")
+  rewardDescription       String?                 @map("reward_description")
+  rewardPoints            Int                     @default(100) @map("reward_points")
+  terms                   String?
+  website                 String?
+  contactEmail            String?                 @map("contact_email")
+  contactPhone            String?                 @map("contact_phone")
+  stampCount              Int                     @default(10) @map("stamp_count")
+  stampShape              String                  @default("circle") @map("stamp_shape")
+  applePassTypeIdentifier String?                 @map("apple_pass_type_identifier")
+  appleTeamIdentifier     String?                 @map("apple_team_identifier")
+  googleIssuerId          String?                 @map("google_issuer_id")
+  googleClassSuffix       String?                 @map("google_class_suffix")
+  createdAt               DateTime                @default(now()) @map("created_at")
+  updatedAt               DateTime                @updatedAt @map("updated_at")
+  owner                   User                    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cards                   LoyaltyMembershipCard[]
+
+  @@map("loyalty_businesses")
+}
+
+model LoyaltyVisitor {
+  id        String                  @id @db.Uuid
+  createdAt DateTime                @default(now()) @map("created_at")
+  cards     LoyaltyMembershipCard[]
+
+  @@map("loyalty_visitors")
+}
+
+model LoyaltyMembershipCard {
+  id         String          @id @db.Uuid
+  userId     String          @map("user_id") @db.Uuid
+  businessId String          @map("business_id") @db.Uuid
+  points     Int             @default(0)
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  business   LoyaltyBusiness @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user       LoyaltyVisitor  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, businessId])
+  @@map("loyalty_membership_cards")
+}
+
+enum ProductStatus {
+  draft
+  active
+  archived
+}
+
+enum OrderStatus {
+  pending
+  paid
+  fulfilled
+  shipped
+  delivered
+  cancelled
+  refunded
+}
+
+enum PaymentStatus {
+  pending
+  succeeded
+  failed
+  refunded
+}
+
+enum ShipmentStatus {
+  pending
+  preparing
+  shipped
+  delivered
+  returned
+}
