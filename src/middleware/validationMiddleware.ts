@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
-import { body, param, query, validationResult } from "express-validator";
+import * as expressValidator from "express-validator";
+const { body, param, query, validationResult } = expressValidator;
 
 /**
  * Handles validation errors and returns 400 with errors
@@ -15,8 +16,8 @@ export const handleValidationErrors = (
       success: false,
       error: "Validation failed",
       details: errors.array().map((err) => ({
-        field: err.type === "field" ? err.path : "unknown",
-        message: err.msg,
+        field: err.type === "field" ? (err as { path: string }).path : "unknown",
+        message: (err as { msg: string }).msg,
       })),
     });
   }
@@ -197,9 +198,9 @@ export const validateServices = () =>
   body("services")
     .isArray({ min: 0, max: 10 })
     .withMessage("Services must be an array with max 10 items")
-    .custom((value) => {
+    .custom((value: unknown) => {
       const validServices = ["nfc", "loyalty", "einvite"];
-      return value.every((service: any) => validServices.includes(service));
+      return (value as string[]).every((service: string) => validServices.includes(service));
     })
     .withMessage("Services must contain only valid service IDs");
 
@@ -247,8 +248,8 @@ export const validateRegisterInput = () => [
   validateEmail(),
   body("phone")
     .optional()
-    .custom((value) => {
-      if (value && !/^[+]?[(]?[0-9]{3}[)]?[-\s.]?[0-9]{3}[-\s.]?[0-9]{4,6}$/.test(value)) {
+    .custom((value: unknown) => {
+      if (value && !/^[+]?[(]?[0-9]{3}[)]?[-\s.]?[0-9]{3}[-\s.]?[0-9]{4,6}$/.test(value as string)) {
         throw new Error("Invalid phone number");
       }
       return true;
