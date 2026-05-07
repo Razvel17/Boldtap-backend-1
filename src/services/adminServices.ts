@@ -263,6 +263,8 @@ export async function getPendingServiceRequests() {
       email: req.user.email,
       phone: req.user.phone,
       serviceId: req.serviceId,
+      status: req.status,
+      createdAt: req.createdAt.toISOString(),
       requestedAt: req.createdAt.toISOString(),
     })),
   };
